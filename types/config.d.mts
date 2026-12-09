@@ -73,10 +73,18 @@ export const CONFIG_FILE: "checks.config.mjs";
  */
 /** @typedef {Required<Omit<DbGroupsSwitch, "setup" | "ownList" | "declares">> & { setup: string | null, ownList: string | null, declares: RegExp | null }} DbGroupsOn */
 /**
+ * The database test count, turned on: where the app's own code and its database tests sit.
+ * @typedef {object} DbCountSwitch
+ * @property {string[]} [roots] the folders counted, lines of app and database tests alike; `["src"]` by default
+ * @property {string[]} [skip] folders under them that aren't the app's own (a vendored copy); none by default
+ * @property {RegExp} [files] which test files are database tests; `/\.db\.test\.ts$/` by default
+ */
+/** @typedef {Required<DbCountSwitch>} DbCountOn */
+/**
  * @typedef {object} ChecksConfig
  * @property {string} name lower-case letters, digits and dashes, starting with a letter
  * @property {string[]} [ratchets] globs of the tests that read the source as text and run whole
- * @property {{ dbTests?: DbTestsSwitch, dbGroups?: DbGroupsSwitch }} [checks] the package's checks this app turns on; each ships off
+ * @property {{ dbTests?: DbTestsSwitch, dbGroups?: DbGroupsSwitch, dbCount?: DbCountSwitch }} [checks] the package's checks this app turns on; each ships off
  * @property {CheckConfig} check
  * @property {VerifyConfig} verify
  */
@@ -89,7 +97,7 @@ export const CONFIG_FILE: "checks.config.mjs";
  * @typedef {object} ResolvedConfig
  * @property {string} name
  * @property {string[]} ratchets
- * @property {{ dbTests: Required<DbTestsSwitch> | null, dbGroups: DbGroupsOn | null }} checks
+ * @property {{ dbTests: Required<DbTestsSwitch> | null, dbGroups: DbGroupsOn | null, dbCount: DbCountOn | null }} checks
  * @property {{ requires: { path: string, message: string }[], steps: (Step | "tests")[], tests: { workerMemory: string, parentHeapMb: number } }} check
  * @property {{ first: Lane[], lanes: Lane[], chain: string, summary: RegExp }} verify
  * @property {string} gateFolder
@@ -241,6 +249,24 @@ export type DbGroupsOn = Required<Omit<DbGroupsSwitch, "setup" | "ownList" | "de
     ownList: string | null;
     declares: RegExp | null;
 };
+/**
+ * The database test count, turned on: where the app's own code and its database tests sit.
+ */
+export type DbCountSwitch = {
+    /**
+     * the folders counted, lines of app and database tests alike; `["src"]` by default
+     */
+    roots?: string[] | undefined;
+    /**
+     * folders under them that aren't the app's own (a vendored copy); none by default
+     */
+    skip?: string[] | undefined;
+    /**
+     * which test files are database tests; `/\.db\.test\.ts$/` by default
+     */
+    files?: RegExp | undefined;
+};
+export type DbCountOn = Required<DbCountSwitch>;
 export type ChecksConfig = {
     /**
      * lower-case letters, digits and dashes, starting with a letter
@@ -256,6 +282,7 @@ export type ChecksConfig = {
     checks?: {
         dbTests?: DbTestsSwitch;
         dbGroups?: DbGroupsSwitch;
+        dbCount?: DbCountSwitch;
     } | undefined;
     check: CheckConfig;
     verify: VerifyConfig;
@@ -273,6 +300,7 @@ export type ResolvedConfig = {
     checks: {
         dbTests: Required<DbTestsSwitch> | null;
         dbGroups: DbGroupsOn | null;
+        dbCount: DbCountOn | null;
     };
     check: {
         requires: {

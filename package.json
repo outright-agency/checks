@@ -1,6 +1,6 @@
 {
   "name": "@outright/checks",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "The checks' engine every Outright app installs: the gate runner, the test runner's preset, the helpers and the CI setup steps.",
   "license": "UNLICENSED",
@@ -64,6 +64,10 @@
     "./db-groups": {
       "types": "./types/db-groups/index.d.mts",
       "default": "./src/db-groups/index.mjs"
+    },
+    "./db-count": {
+      "types": "./types/db-count/index.d.mts",
+      "default": "./src/db-count/index.mjs"
     },
     "./package.json": "./package.json"
   },
