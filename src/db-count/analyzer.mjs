@@ -117,3 +117,25 @@ export function countDbTests(config, { root = process.cwd() } = {}) {
   );
   return countDbTestSources(Object.fromEntries(paths.map((path) => [path, readFileSync(join(root, path), "utf8")])), on);
 }
+
+/**
+ * Database tests per 1,000 lines of app; null when there are no lines of app to count against.
+ * @param {DbCount} count
+ * @returns {number | null}
+ */
+export function perThousand({ appLines, tests }) {
+  return appLines === 0 ? null : (1000 * tests) / appLines;
+}
+
+/** @param {number} n */
+const spelled = (n) => n.toLocaleString("en-US");
+
+/**
+ * The count in one line.
+ * @param {DbCount} count
+ */
+export function formatDbCount(count) {
+  const rate = perThousand(count);
+  if (rate === null) return `Database tests: ${spelled(count.tests)} on no lines of app: check checks.dbCount.roots.`;
+  return `Database tests: ${spelled(count.tests)} on ${spelled(count.appLines)} lines of app, ${rate.toFixed(1)} per 1,000 (${spelled(count.rows)} rows of tables).`;
+}

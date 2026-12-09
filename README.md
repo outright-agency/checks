@@ -15,7 +15,7 @@ verify` before a change lands, a Vitest preset, and the CI steps. An app install
 pinned to a tag:
 
 ```bash
-pnpm add -D github:outright-agency/checks#v0.5.0
+pnpm add -D github:outright-agency/checks#v0.6.0
 ```
 
 and declares its own checks in `checks.config.mjs` at its root:
@@ -35,7 +35,7 @@ The sections below cover each part in full.
 ## Install
 
 ```bash
-pnpm add -D github:outright-agency/checks#v0.5.0
+pnpm add -D github:outright-agency/checks#v0.6.0
 ```
 
 - Node 22.12 or later: the package is ES modules only, and an app without `"type": "module"`
@@ -82,6 +82,7 @@ export default defineConfig({
 | `ratchets` | `["src/test/**/*.test.ts"]` | Globs of the tests that read the source as text: no import graph relates them to a change, so they run whole (the `ratchets` project). Every other test is in the `app` project. |
 | `checks.dbTests` | off | Turns on the database tests check, with where the app's own parts of it sit: `lists`, `exceptions` and `rule`, and `files` and `roots` where they aren't `/\.db\.test\.ts$/` and `["src"]`. A check ships switched off: raising the pin turns nothing on. |
 | `checks.dbGroups` | off | Turns on the database groups check, with the app's own words: `lists` (required), and `setup`, `helpers`, `aliases`, `installs`, `collects`, `ownList`, `writes`, `declares`, `files` and `roots` where it has them (below). |
+| `checks.dbCount` | off | Turns on the database test count, with `roots`, `skip` and `files` where they aren't `["src"]`, none and `/\.db\.test\.ts$/` (below). |
 | `check.requires` | `[]` | `{ path, message }`: files that must exist before the check runs anything (a dependency a step needs). A missing one prints its message and exits 1. |
 | `check.steps` | (required) | The inner loop's steps, in order. A step is `{ name, run }`: `run` is a shell command, or a function `({ changed }) => command \| null` that picks a command from the paths the change touched (`null`: the step sits this change out). `"tests"` marks the built-in test step's place. |
 | `check.tests.workerMemory` | `"512MB"` | Where the check's test workers recycle. |
@@ -367,6 +368,44 @@ record. The file `exceptions` names exports them as `STOP_EXCEPTIONS`, read as i
 so it holds data alone. A count nets a move or a rename to nothing, and a table's written rows each
 count one. Whether a line is true stays a review's question.
 
+## The database test count
+
+`@outright/checks/db-count` counts an app's database tests against its size: tests per 1,000 lines
+of app. It counts and judges nothing: what the number should be, and what happens past it, is the
+app's.
+
+- **Lines of app:** the non-blank lines of the app's own `.ts`, `.tsx`, `.js`, `.jsx` and `.mjs`
+  files under `roots` that git sees. Tests, test helpers, tools' config files, stories, migrations,
+  generated code and `.d.ts` are left out, and so is every folder in `skip` (a vendored copy).
+- **Database tests:** each test call in a file `files` names, parsed, never matched as text, so a
+  comment or a title that reads like a call counts nothing. A table of cases (`it.each`) counts as
+  one test; its rows are counted beside it. `it.todo` is no test.
+
+It ships switched off. An app turns it on with `checks.dbCount` in its config, and its own script
+prints it:
+
+```js
+// checks.config.mjs
+checks: {
+  dbCount: { roots: ["src", "scripts"], skip: ["src/vendored"] },
+},
+```
+
+```js
+// scripts/db-count.mjs
+import { countDbTests, formatDbCount } from "@outright/checks/db-count";
+import checks from "../checks.config.mjs";
+
+console.log(formatDbCount(countDbTests(checks)));
+// Database tests: 3,459 on 112,327 lines of app, 30.8 per 1,000 (3,661 rows of tables).
+```
+
+- **`countDbTests(config, { root? })`** reads the files and returns `{ appFiles, appLines, dbFiles,
+  tests, rows }`. It throws for an app that has not turned the count on.
+- **`countDbTestSources(sources, { skip, files })`** counts files already read, by path.
+- **`perThousand(count)`** is the rate, or `null` with no lines of app; **`formatDbCount(count)`**
+  says the count in one line.
+
 ## The database groups check
 
 `@outright/checks/db-groups` holds what lets database test files share a process: a file that fakes
@@ -466,7 +505,7 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 2
-  - uses: outright-agency/checks/actions/ci-setup@v0.5.0
+  - uses: outright-agency/checks/actions/ci-setup@v0.6.0
     with:
       name: my-app
   - run: pnpm exec vitest run --project app --changed "$MY_APP_RATCHET_BASE_SHA"

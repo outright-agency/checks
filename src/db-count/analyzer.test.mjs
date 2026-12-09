@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChecksConfigError, DEFAULT_DB_TESTS_FILES } from "../config.mjs";
 import { scratchRepo } from "../../test/support/scratch-repo.mjs";
-import { countDbTestSources, countDbTests } from "./analyzer.mjs";
+import { countDbTestSources, countDbTests, formatDbCount, perThousand } from "./analyzer.mjs";
 
 const ON = { skip: [], files: DEFAULT_DB_TESTS_FILES };
 const TEST = `it("t", async () => {});\n`;
@@ -81,5 +81,19 @@ describe("the database test count", () => {
   it("refuses an app that has not turned the count on", () => {
     expect(() => countDbTests(config())).toThrow(ChecksConfigError);
     expect(() => countDbTests(config())).toThrow("checks.dbCount is not set: the database test count is off in this app");
+  });
+});
+
+describe("the count's line", () => {
+  const COUNT = { appFiles: 1, appLines: 112327, dbFiles: 405, tests: 3459, rows: 3661 };
+
+  it("says the count in one line", () => {
+    expect(formatDbCount(COUNT)).toBe("Database tests: 3,459 on 112,327 lines of app, 30.8 per 1,000 (3,661 rows of tables).");
+  });
+
+  it("says there are no lines of app rather than a rate", () => {
+    const none = { appFiles: 0, appLines: 0, dbFiles: 1, tests: 3, rows: 3 };
+    expect(perThousand(none)).toBeNull();
+    expect(formatDbCount(none)).toBe("Database tests: 3 on no lines of app: check checks.dbCount.roots.");
   });
 });

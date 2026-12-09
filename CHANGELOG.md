@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+The database test count, switched off. An app that raises its pin sees nothing turned on, and its
+config keeps working as it is.
+
+- `@outright/checks/db-count`: an app's database tests per 1,000 lines of app, each test call
+  parsed and counted once, a table as one and its rows beside. `countDbTests(config, { root })`,
+  `countDbTestSources`, `perThousand` and `formatDbCount`.
+- `checks.dbCount` turns it on, with the app's `roots`, `skip` and `files`. It holds no number of
+  its own: what the count should be is the app's.
+
 ## 0.5.0
 
 Heavy runs queue for a slot. On a machine with a slot service (its client at
