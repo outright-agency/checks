@@ -80,8 +80,11 @@ describe("the database test count", () => {
     }
     mkdirSync(join(root, "src/models"));
     writeFileSync(join(root, "src/models/a.ts"), "a\n");
-    symlinkSync("models", join(root, "src/linked.ts"));
-    symlinkSync("app.ts", join(root, "src/again.ts"));
+    // Windows makes a link only with a privilege CI's runners may lack; a link counts nothing, so the count is the same.
+    if (process.platform !== "win32") {
+      symlinkSync("models", join(root, "src/linked.ts"));
+      symlinkSync("app.ts", join(root, "src/again.ts"));
+    }
     const count = countDbTests(config({ roots: ["src", "prisma"] }), { root });
     expect(count).toEqual({ appFiles: 3, appLines: 4, dbFiles: 1, tests: 1, rows: 1 });
   });
