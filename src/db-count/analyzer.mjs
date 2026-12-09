@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ChecksConfigError, resolveConfig } from "../config.mjs";
 import { readDbTestFile } from "../db-tests/analyzer.mjs";
@@ -23,7 +23,6 @@ import { readDbTestFile } from "../db-tests/analyzer.mjs";
 /** @typedef {{ appFiles: number, appLines: number, dbFiles: number, tests: number, rows: number }} DbCount */
 
 const EXT = /\.(ts|tsx|js|jsx|mjs)$/;
-const DOT_FOLDER = /(?:^|\/)\./;
 
 // Generated code, migrations, tools' config files and stories: neither app nor test.
 const GENERATED_SEG = /^(generated|__generated__|generated-[\w-]+|[\w-]+-generated|prisma-client|\.prisma)$/;
@@ -98,8 +97,9 @@ export function countDbTestSources(sources, { skip, files }) {
 }
 
 /**
- * The app's count: every code file git sees under its roots, tracked or untracked and not ignored.
- * A path under a dot-folder is a copy, never read.
+ * The app's count: every code file git sees under its roots, tracked or untracked and not ignored,
+ * that is a file in the tree: a deleted one and a link are not. A dot-folder is read like any other
+ * (a route under `.well-known` is the app's own); what git ignores is not.
  * @param {import("../config.mjs").ChecksConfig} config the app's `checks.config.mjs`
  * @param {{ root?: string }} [options]
  * @returns {DbCount}
@@ -113,7 +113,7 @@ export function countDbTests(config, { root = process.cwd() } = {}) {
     maxBuffer: 64 * 1024 * 1024,
   });
   const paths = [...new Set(listed.split("\0"))].filter(
-    (path) => EXT.test(path) && !DOT_FOLDER.test(path) && existsSync(join(root, path))
+    (path) => EXT.test(path) && lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile() === true
   );
   return countDbTestSources(Object.fromEntries(paths.map((path) => [path, readFileSync(join(root, path), "utf8")])), on);
 }

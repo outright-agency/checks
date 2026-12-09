@@ -9,8 +9,9 @@ export function countDbTestSources(sources: Readonly<Record<string, string>>, { 
     files: RegExp;
 }): DbCount;
 /**
- * The app's count: every code file git sees under its roots, tracked or untracked and not ignored.
- * A path under a dot-folder is a copy, never read.
+ * The app's count: every code file git sees under its roots, tracked or untracked and not ignored,
+ * that is a file in the tree: a deleted one and a link are not. A dot-folder is read like any other
+ * (a route under `.well-known` is the app's own); what git ignores is not.
  * @param {import("../config.mjs").ChecksConfig} config the app's `checks.config.mjs`
  * @param {{ root?: string }} [options]
  * @returns {DbCount}

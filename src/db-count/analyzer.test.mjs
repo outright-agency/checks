@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ChecksConfigError, DEFAULT_DB_TESTS_FILES } from "../config.mjs";
@@ -66,7 +66,7 @@ describe("the database test count", () => {
     expect(count).toMatchObject({ tests: 1, dbFiles: 1, appLines: 0 });
   });
 
-  it("reads only what git lists under the roots, untracked included, ignored and dot-folders not", () => {
+  it("reads what git lists under the roots, untracked and dot-folders included, ignored, deleted and links not", () => {
     const root = scratchRepo("export default {};\n", {
       ".gitignore": "src/out/\n",
       "src/app.ts": "a\nb\n",
@@ -74,12 +74,16 @@ describe("the database test count", () => {
     });
     rmSync(join(root, "src/gone.ts"));
     writeFileSync(join(root, "src/new.db.test.ts"), TEST);
-    for (const [path, text] of [["src/out/x.ts", "x\n"], ["src/.copy/y.ts", "y\n"]]) {
+    for (const [path, text] of [["src/out/x.ts", "x\n"], ["src/app/.well-known/route.ts", "w\n"]]) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), text);
     }
+    mkdirSync(join(root, "src/models"));
+    writeFileSync(join(root, "src/models/a.ts"), "a\n");
+    symlinkSync("models", join(root, "src/linked.ts"));
+    symlinkSync("app.ts", join(root, "src/again.ts"));
     const count = countDbTests(config({ roots: ["src", "prisma"] }), { root });
-    expect(count).toEqual({ appFiles: 1, appLines: 2, dbFiles: 1, tests: 1, rows: 1 });
+    expect(count).toEqual({ appFiles: 3, appLines: 4, dbFiles: 1, tests: 1, rows: 1 });
   });
 
   it("refuses an app that has not turned the count on", () => {
