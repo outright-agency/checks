@@ -8,11 +8,15 @@ import { countDbTestSources, countDbTests, formatDbCount, perThousand } from "./
 const ON = { skip: [], files: DEFAULT_DB_TESTS_FILES };
 const TEST = `it("t", async () => {});\n`;
 
-/** A config that passes, its count switched on with `dbCount`, or off with none. @param {object} [dbCount] */
+/**
+ * A config that passes, its count switched on with `dbCount`, or off with none.
+ * @param {object} [dbCount]
+ * @returns {import("../config.mjs").ChecksConfig}
+ */
 const config = (dbCount) => ({
   name: "my-app",
   ...(dbCount === undefined ? {} : { checks: { dbCount } }),
-  check: { steps: ["tests"] },
+  check: { steps: [/** @type {const} */ ("tests")] },
   verify: { lanes: [{ name: "suite", run: "true" }] },
 });
 
