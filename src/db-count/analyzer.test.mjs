@@ -1,0 +1,85 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ChecksConfigError, DEFAULT_DB_TESTS_FILES } from "../config.mjs";
+import { scratchRepo } from "../../test/support/scratch-repo.mjs";
+import { countDbTestSources, countDbTests } from "./analyzer.mjs";
+
+const ON = { skip: [], files: DEFAULT_DB_TESTS_FILES };
+const TEST = `it("t", async () => {});\n`;
+
+/** A config that passes, its count switched on with `dbCount`, or off with none. @param {object} [dbCount] */
+const config = (dbCount) => ({
+  name: "my-app",
+  ...(dbCount === undefined ? {} : { checks: { dbCount } }),
+  check: { steps: ["tests"] },
+  verify: { lanes: [{ name: "suite", run: "true" }] },
+});
+
+describe("the database test count", () => {
+  it("counts each test call once, a table as one, its rows beside", () => {
+    const text = [
+      "// it (a comment) is no test",
+      `it("a", async () => {});`,
+      `it.each([1, 2, 3])("b %s", async () => {});`,
+      `it("checks it (twice)", async () => {});`,
+      `it.runIf(has(x))("c", async () => {});`,
+      `it.each<[number]>([[1], [2]])("d", async () => {});`,
+      `it.todo("later");`,
+    ].join("\n");
+    expect(countDbTestSources({ "src/a.db.test.ts": text }, ON)).toMatchObject({ tests: 5, rows: 8, dbFiles: 1 });
+  });
+
+  it("counts non-blank lines of app, and nothing else", () => {
+    const sources = {
+      "src/app.ts": "a\n\n  \nb\n",
+      "src/page.tsx": "c\n",
+      "src/a.test.ts": TEST,
+      "src/a.db.test.ts": TEST,
+      "src/test/helper.ts": "export const h = 1;\n",
+      "src/x.fixture.ts": "x\n",
+      "src/types.d.ts": "declare const t: 1;\n",
+      "src/generated/client.ts": "g\n",
+      "src/gen.ts": "// @generated\ng\n",
+      "prisma/migrations/1/run.ts": "m\n",
+      "src/b.stories.tsx": "s\n",
+      "src/vitest.config.ts": "v\n",
+      "src/kit/button.tsx": "k\n",
+      "src/readme.md": "r\n",
+    };
+    expect(countDbTestSources(sources, { ...ON, skip: ["src/kit/"] })).toMatchObject({ appFiles: 2, appLines: 3 });
+  });
+
+  it("takes a file in a test folder that holds a test as a test, not as app", () => {
+    expect(countDbTestSources({ "src/test/live.ts": `it("t", () => {});\n` }, ON)).toMatchObject({ appFiles: 0, appLines: 0 });
+  });
+
+  it("knows a database test by the app's files pattern alone", () => {
+    const count = countDbTestSources(
+      { "src/x.integration.ts": TEST, "src/y.db.test.ts": TEST },
+      { ...ON, files: /\.integration\.ts$/ }
+    );
+    expect(count).toMatchObject({ tests: 1, dbFiles: 1, appLines: 0 });
+  });
+
+  it("reads only what git lists under the roots, untracked included, ignored and dot-folders not", () => {
+    const root = scratchRepo("export default {};\n", {
+      ".gitignore": "src/out/\n",
+      "src/app.ts": "a\nb\n",
+      "src/gone.ts": "gone\n",
+    });
+    rmSync(join(root, "src/gone.ts"));
+    writeFileSync(join(root, "src/new.db.test.ts"), TEST);
+    for (const [path, text] of [["src/out/x.ts", "x\n"], ["src/.copy/y.ts", "y\n"]]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    const count = countDbTests(config({ roots: ["src", "prisma"] }), { root });
+    expect(count).toEqual({ appFiles: 1, appLines: 2, dbFiles: 1, tests: 1, rows: 1 });
+  });
+
+  it("refuses an app that has not turned the count on", () => {
+    expect(() => countDbTests(config())).toThrow(ChecksConfigError);
+    expect(() => countDbTests(config())).toThrow("checks.dbCount is not set: the database test count is off in this app");
+  });
+});

@@ -94,7 +94,7 @@ describe("a check of the package's", () => {
   const resolved = (checks) => resolveConfig(/** @type {any} */ (config({ checks })));
 
   it("leaves every check off when the config names none", () => {
-    expect(resolveConfig(/** @type {any} */ (config())).checks).toEqual({ dbTests: null, dbGroups: null });
+    expect(resolveConfig(/** @type {any} */ (config())).checks).toEqual({ dbTests: null, dbGroups: null, dbCount: null });
   });
 
   it("fills a check's defaults when an app turns it on", () => {
@@ -241,6 +241,33 @@ describe("the database groups check's switch", () => {
     [{ roots: [] }, "checks.dbGroups.roots must list at least one folder"],
   ])("refuses %j", (given, message) => {
     expect(() => resolved({ dbGroups: { ...dbGroups, ...given } })).toThrow(message);
+  });
+});
+
+describe("the database test count's switch", () => {
+  /** @param {unknown} checks */
+  const resolved = (checks) => resolveConfig(/** @type {any} */ (config({ checks })));
+
+  it("leaves the database test count off unless the app turns it on", () => {
+    expect(resolveConfig(/** @type {any} */ (config())).checks.dbCount).toBeNull();
+    expect(resolved({ dbTests: { lists: "a", exceptions: "b", rule: "c" } }).checks.dbCount).toBeNull();
+  });
+
+  it("fills the database test count's defaults", () => {
+    const on = resolved({ dbCount: {} }).checks.dbCount;
+    expect(on).toMatchObject({ roots: ["src"], skip: [] });
+    expect(on?.files.source).toBe("\\.db\\.test\\.ts$");
+  });
+
+  it("spells a skipped folder as git does", () => {
+    expect(resolved({ dbCount: { skip: ["a/b", "./a/c/", "a/d/"] } }).checks.dbCount?.skip).toEqual(["a/b/", "a/c/", "a/d/"]);
+  });
+
+  it("refuses a database test count it can't read", () => {
+    expect(() => resolved({ dbCount: { roots: [] } })).toThrow("checks.dbCount.roots must list at least one folder");
+    expect(() => resolved({ dbCount: { skip: ["/abs"] } })).toThrow("checks.dbCount.skip must list folders");
+    expect(() => resolved({ dbCount: { files: "x" } })).toThrow("checks.dbCount.files must be a regular expression");
+    expect(() => resolved({ dbCount: { limit: 5 } })).toThrow("unknown key checks.dbCount.limit");
   });
 });
 

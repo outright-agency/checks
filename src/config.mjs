@@ -79,10 +79,20 @@ export const CONFIG_FILE = "checks.config.mjs";
 /** @typedef {Required<Omit<DbGroupsSwitch, "setup" | "ownList" | "declares">> & { setup: string | null, ownList: string | null, declares: RegExp | null }} DbGroupsOn */
 
 /**
+ * The database test count, turned on: where the app's own code and its database tests sit.
+ * @typedef {object} DbCountSwitch
+ * @property {string[]} [roots] the folders counted, lines of app and database tests alike; `["src"]` by default
+ * @property {string[]} [skip] folders under them that aren't the app's own (a vendored copy); none by default
+ * @property {RegExp} [files] which test files are database tests; `/\.db\.test\.ts$/` by default
+ */
+
+/** @typedef {Required<DbCountSwitch>} DbCountOn */
+
+/**
  * @typedef {object} ChecksConfig
  * @property {string} name lower-case letters, digits and dashes, starting with a letter
  * @property {string[]} [ratchets] globs of the tests that read the source as text and run whole
- * @property {{ dbTests?: DbTestsSwitch, dbGroups?: DbGroupsSwitch }} [checks] the package's checks this app turns on; each ships off
+ * @property {{ dbTests?: DbTestsSwitch, dbGroups?: DbGroupsSwitch, dbCount?: DbCountSwitch }} [checks] the package's checks this app turns on; each ships off
  * @property {CheckConfig} check
  * @property {VerifyConfig} verify
  */
@@ -97,7 +107,7 @@ export const CONFIG_FILE = "checks.config.mjs";
  * @typedef {object} ResolvedConfig
  * @property {string} name
  * @property {string[]} ratchets
- * @property {{ dbTests: Required<DbTestsSwitch> | null, dbGroups: DbGroupsOn | null }} checks
+ * @property {{ dbTests: Required<DbTestsSwitch> | null, dbGroups: DbGroupsOn | null, dbCount: DbCountOn | null }} checks
  * @property {{ requires: { path: string, message: string }[], steps: (Step | "tests")[], tests: { workerMemory: string, parentHeapMb: number } }} check
  * @property {{ first: Lane[], lanes: Lane[], chain: string, summary: RegExp }} verify
  * @property {string} gateFolder
@@ -150,8 +160,9 @@ export function defineConfig(config) {
 /** The keys the schema names, level by level. */
 const SHAPE = {
   "": ["name", "ratchets", "checks", "check", "verify"],
-  checks: ["dbTests", "dbGroups"],
+  checks: ["dbTests", "dbGroups", "dbCount"],
   "checks.dbTests": ["lists", "exceptions", "rule", "files", "roots"],
+  "checks.dbCount": ["roots", "skip", "files"],
   "checks.dbGroups": ["lists", "setup", "helpers", "aliases", "installs", "collects", "ownList", "writes", "declares", "files", "roots"],
   check: ["requires", "steps", "tests"],
   "check.tests": ["workerMemory", "parentHeapMb"],
@@ -317,6 +328,33 @@ function resolveDbGroups(checks) {
 }
 
 /**
+ * The database test count's switch, checked and with its defaults filled; null when it is off.
+ * @param {unknown} checks
+ * @returns {DbCountOn | null}
+ */
+function resolveDbCount(checks) {
+  if (!isRecord(checks)) return null;
+  const on = checks.dbCount;
+  if (on === undefined) return null;
+  if (!isRecord(on)) refuse("checks.dbCount must be an object");
+  const roots = on.roots ?? DEFAULT_DB_TESTS_ROOTS;
+  if (!Array.isArray(roots) || roots.length === 0 || !roots.every(isText)) {
+    refuse("checks.dbCount.roots must list at least one folder");
+  }
+  const skip = on.skip ?? [];
+  if (!Array.isArray(skip) || !skip.every((folder) => isText(folder) && repoFolder(folder) !== null)) {
+    refuse("checks.dbCount.skip must list folders");
+  }
+  const files = on.files ?? DEFAULT_DB_TESTS_FILES;
+  if (!(files instanceof RegExp)) refuse("checks.dbCount.files must be a regular expression");
+  return {
+    roots,
+    skip: skip.map((folder) => /** @type {string} */ (repoFolder(folder))),
+    files: stateless(files),
+  };
+}
+
+/**
  * An app's config, checked and with every default filled.
  * @param {ChecksConfig} config
  * @returns {ResolvedConfig}
@@ -397,7 +435,7 @@ export function resolveConfig(config) {
   return {
     name: config.name,
     ratchets,
-    checks: { dbTests: resolveDbTests(config.checks), dbGroups: resolveDbGroups(config.checks) },
+    checks: { dbTests: resolveDbTests(config.checks), dbGroups: resolveDbGroups(config.checks), dbCount: resolveDbCount(config.checks) },
     check: { requires, steps, tests },
     verify: { first, lanes, chain, summary },
     ...names,
